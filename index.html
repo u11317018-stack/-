@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <style>
+    body { font-family: 'Segoe UI', sans-serif; max-width: 800px; margin: auto; padding: 20px; background: #f4f7f6; }
+    .card { background: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); margin-bottom: 20px; }
+    .theme-btn { margin: 5px; padding: 10px 15px; cursor: pointer; border: none; border-radius: 5px; background: #3498db; color: white; }
+    .theme-btn:hover { background: #2980b9; }
+    .sentence-box { font-size: 1.2em; margin: 15px 0; min-height: 1.5em; }
+    .correct { color: #27ae60; font-weight: bold; }
+    .wrong { color: #e74c3c; text-decoration: underline; }
+    .btn-group button { padding: 10px 20px; font-size: 1em; cursor: pointer; border-radius: 5px; border: 1px solid #ddd; margin-right: 10px; }
+    .play-btn { background: #f1c40f; }
+    .rec-btn { background: #e74c3c; color: white; }
+    .loading { font-style: italic; color: #7f8c8d; }
+  </style>
+</head>
+<body>
+
+  <h2>🎧 英文口說隨機挑戰</h2>
+  
+  <div class="card">
+    <h3>選擇主題：</h3>
+    <div id="themes"></div>
+  </div>
+
+  <div id="main-ui" style="display:none;">
+    <div id="question-list"></div>
+  </div>
+
+  <script>
+    const themes = ["旅遊導航", "美食餐飲", "商務會議", "日常社交", "購物消費", "醫療健康", "交通運輸", "學術教育", "情感表達", "緊急求助"];
+    let currentQuestions = [];
+
+    // 初始化主題按鈕
+    const themeDiv = document.getElementById('themes');
+    themes.forEach(t => {
+      const btn = document.createElement('button');
+      btn.className = 'theme-btn';
+      btn.innerText = t;
+      btn.onclick = () => fetchQuestions(t);
+      themeDiv.appendChild(btn);
+    });
+
+    // 呼叫 GAS 後端取得題目
+    function fetchQuestions(theme) {
+      document.getElementById('main-ui').style.display = 'block';
+      document.getElementById('question-list').innerHTML = '<p class="loading">Gemini 正在出題中...</p>';
+      
+      google.script.run.withSuccessHandler(data => {
+        currentQuestions = data.exercises;
+        renderQuestions();
+      }).getQuestions(theme);
+    }
+
+    function renderQuestions() {
+      const list = document.getElementById('question-list');
+      list.innerHTML = '';
+      currentQuestions.forEach((q, index) => {
+        const div = document.createElement('div');
+        div.className = 'card';
+        div.innerHTML = `
+          <strong>Level ${q.level}</strong>
+          <div class="sentence-box" id="text-${index}">${q.text}</div>
+          <div class="btn-group">
+            <button class="play-btn" onclick="playTTS('${q.text.replace(/'/g, "\\'")}')">🔊 聽範例</button>
+            <button class="rec-btn" onclick="startASR(${index})">🎤 開始跟讀</button>
+          </div>
+          <div id="feedback-${index}" style="margin-top:10px; font-size: 0.9em;"></div>
+        `;
+        list.appendChild(div);
+      });
+    }
+
+    // 1. TTS 示範發音
+    function playTTS(text) {
+      const uttr = new SpeechSynthesisUtterance(text);
+      uttr.lang = 'en-US';
+      uttr.rate = 0.85;
+      window.speechSynthesis.speak(uttr);
+    }
+
+    // 2. ASR 語音辨識
+    function startASR(index) {
+      const recognition = new (window.SpeechRecognition || window.webkitSpeechRecognition)();
+      recognition.lang = 'en-US';
+      
+      const feedback = document.getElementById(`feedback-${index}`);
+      feedback.innerHTML = "正在聽你說話...";
+      
+      recognition.onresult = (event) => {
+        const userText = event.results[0][0].transcript;
+        compareResults(index, userText);
+      };
+
+      recognition.onerror = () => { feedback.innerHTML = "錄音失敗，請檢查麥克風權限。"; };
+      recognition.start();
+    }
+
+    // 3. 比對邏輯
+    function compareResults(index, userText) {
+      const original = currentQuestions[index].text;
+      const targetWords = original.replace(/[.,!?;]/g, "").toLowerCase().split(" ");
+      const userWords = userText.toLowerCase().split(" ");
+      
+      const feedback = document.getElementById(`feedback-${index}`);
+      let html = `你說了: "<i>${userText}</i>"<br>結果：`;
+      
+      targetWords.forEach(word => {
+        if (userWords.includes(word)) {
+          html += `<span class="correct">${word}</span> `;
+        } else {
+          html += `<span class="wrong">${word}</span> `;
+        }
+      });
+      
+      feedback.innerHTML = html;
+    }
+  </script>
+</body>
+</html>
