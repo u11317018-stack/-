@@ -1,0 +1,38 @@
+// 1. 變數要放在最外面
+const API_KEY = 'GEMINI_API_KEY'; 
+const GEMINI_URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${API_KEY}`;
+
+function doGet(e) {
+  // 2. 確保左邊的檔案名稱真的是 Index.html
+  return HtmlService.createHtmlOutputFromFile('Index')
+    .setTitle('English Speaking Practice')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
+function getQuestions(theme) {
+  const prompt = `你是一個英文老師。請針對主題「${theme}」產生 5 個實用的英文句子。... (略)`;
+
+  const payload = {
+    "contents": [{ "parts": [{ "text": prompt }] }],
+    "generationConfig": { "response_mime_type": "application/json" }
+  };
+
+  const options = {
+    "method": "post",
+    "contentType": "application/json",
+    "payload": JSON.stringify(payload),
+    "muteHttpExceptions": true // 建議加上這行，方便偵錯
+  };
+
+  try {
+    const response = UrlFetchApp.fetch(GEMINI_URL, options);
+    const resText = response.getContentText();
+    const result = JSON.parse(resText);
+    
+    // Gemini 回傳的是字串化的 JSON，需要二次解析
+    const jsonString = result.candidates[0].content.parts[0].text;
+    return JSON.parse(jsonString);
+  } catch (e) {
+    return { error: e.toString() };
+  }
+}
